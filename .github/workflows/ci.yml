@@ -4,7 +4,7 @@ on: [ push, pull_request ]
 
 jobs:
   msys2:
-    name: msys2-mingw64
+    name: msys2-ucrt64
     runs-on: windows-latest
     strategy:
       matrix:
@@ -14,81 +14,54 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v1
+      - uses: actions/checkout@v4
         with:
           submodules: true
 
-      - name: Setup MSYS2 (1)
-        uses: haya14busa/action-cond@v1
-        id: setupmsys
-        with:
-          cond: ${{ matrix.mindeps == true }}
-          if_true: >-
-            git
-            make
-            unzip
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-nlohmann-json
-            mingw-w64-x86_64-curl
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-gtkmm3
-            mingw-w64-x86_64-spdlog
-          if_false: >-
-            git
-            make
-            unzip
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-nlohmann-json
-            mingw-w64-x86_64-curl
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-gtkmm3
-            mingw-w64-x86_64-libhandy
-            mingw-w64-x86_64-opus
-            mingw-w64-x86_64-libsodium
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-spdlog
-
-      - name: Setup MSYS2 (2)
+      - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: mingw64
+          msystem: ucrt64
           update: true
-          install: ${{ steps.setupmsys.outputs.value }}
+          install: >-
+            git
+            make
+            unzip
+            wget
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-nlohmann-json
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-gtkmm3
+            mingw-w64-ucrt-x86_64-libhandy
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-libsodium
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-spdlog
 
-      - name: Build (1)
-        uses: haya14busa/action-cond@v1
-        id: build
-        with:
-          cond: ${{ matrix.mindeps == true }}
-          if_true: |
-            cmake -GNinja -Bbuild -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} -DUSE_LIBHANDY=OFF -DENABLE_VOICE=OFF -DENABLE_NOTIFICATION_SOUNDS=OFF -DENABLE_QRCODE_LOGIN=OFF -DENABLE_RNNOISE=OFF
-            cmake --build build
-          if_false: |
-            cmake -GNinja -Bbuild -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} -DCMAKE_CXX_FLAGS="-Wl,--default-image-base-low"
-            cmake --build build
-
-      - name: Build (2)
-        run: ${{ steps.build.outputs.value }}
+      - name: Build
+        run: |
+          cmake -GNinja -Bbuild -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} -DCMAKE_CXX_FLAGS="-Wl,--default-image-base-low"
+          cmake --build build
 
       - name: Setup Artifact
         run: |
           artifact_dir=build/artifactdir/abaddon-${{ matrix.buildtype }}-${GITHUB_SHA::7}
           mkdir -p ${artifact_dir}/bin ${artifact_dir}/etc/ssl/certs ${artifact_dir}/lib ${artifact_dir}/share/glib-2.0/schemas
-          cd build
-          cp *.exe ../${artifact_dir}/bin
-          cd ..
-          cp /mingw64/etc/ssl/certs/ca-bundle.crt ${artifact_dir}/etc/ssl/certs
-          cp -r /mingw64/lib/gdk-pixbuf-2.0 ${artifact_dir}/lib
+          cp build/*.exe ${artifact_dir}/bin
+          cp /ucrt64/etc/ssl/certs/ca-bundle.crt ${artifact_dir}/etc/ssl/certs
+          cp -r /ucrt64/lib/gdk-pixbuf-2.0 ${artifact_dir}/lib
           cp -r res/css res/res res/fonts ${artifact_dir}/bin
-          cp /mingw64/share/glib-2.0/schemas/gschemas.compiled ${artifact_dir}/share/glib-2.0/schemas
-          cat "ci/msys-deps.txt" | sed 's/\r$//' | xargs -I % cp /mingw64% ${artifact_dir}/bin || :
-          cp /usr/bin/msys-ffi-8.dll ${artifact_dir}/bin/libffi-8.dll
+          cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled ${artifact_dir}/share/glib-2.0/schemas
+          cat "ci/msys-deps.txt" | sed 's/\r$//' | xargs -I % cp /ucrt64% ${artifact_dir}/bin || :
+          ldd build/abaddon.exe | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -I % cp -u % ${artifact_dir}/bin
+          ldd /ucrt64/lib/gdk-pixbuf-2.0/*/loaders/*.dll | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -I % cp -u % ${artifact_dir}/bin
+          cp -u /ucrt64/bin/gdbus.exe /ucrt64/bin/gspawn-win64-helper-console.exe ${artifact_dir}/bin || :
+          cp /usr/bin/msys-ffi-8.dll ${artifact_dir}/bin/libffi-8.dll || :
           mkdir -p ${artifact_dir}/share/icons/Adwaita
           cd ${artifact_dir}/share/icons/Adwaita
           mkdir -p 16x16/actions 24x24/actions 32x32/actions 48x48/actions 64x64/actions 96x96/actions scalable/actions
@@ -111,16 +84,8 @@ jobs:
           cd ${artifact_dir}/share/icons/Adwaita
           gtk-update-icon-cache .
 
-      - name: Upload build (1)
-        uses: haya14busa/action-cond@v1
-        id: buildname
-        with:
-          cond: ${{ matrix.mindeps == true }}
-          if_true: "${{ matrix.buildtype }}-mindeps"
-          if_false: "${{ matrix.buildtype }}"
-
-      - name: Upload build (2)
+      - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: build-windows-msys2-${{ steps.buildname.outputs.value }}
+          name: build-windows-msys2-${{ matrix.buildtype }}
           path: build/artifactdir
