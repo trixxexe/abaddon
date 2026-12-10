@@ -45,7 +45,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake -GNinja -Bbuild -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} -DCMAKE_CXX_FLAGS="-Wl,--default-image-base-low"
+          cmake -GNinja -Bbuild -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} -DCMAKE_CXX_FLAGS="-Wl,--default-image-base-low -Wno-deprecated-declarations" -DCMAKE_C_FLAGS="-Wno-deprecated-declarations"
           cmake --build build
 
       - name: Setup Artifact
